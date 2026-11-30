@@ -51,9 +51,8 @@ jobs:
           fi
           part() { sed -n "s/^set(IMAGER_VERSION_$1 \([0-9]*\))/\1/p" src/CMakeLists.txt; }
           version="$(part MAJOR).$(part MINOR).$(part PATCH)"
-          appimage=$(sed -n 's/^  version: *//p' appimagecraft.yml | tr -d ' \r')
-          if [ "$version" != "$appimage" ]; then
-            echo "::error::src/CMakeLists.txt says $version but appimagecraft.yml says $appimage"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Could not read the version from src/CMakeLists.txt (got \"$version\")"
             exit 1
           fi
           # Never overwrite a published version: bump the version instead
@@ -63,7 +62,7 @@ jobs:
               echo "release=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            echo "::error::v$version is already tagged or released - bump the version in src/CMakeLists.txt and appimagecraft.yml"
+            echo "::error::v$version is already tagged or released - bump the version in src/CMakeLists.txt"
             exit 1
           fi
           echo "::notice::Publishing v$version once all platforms have built"
@@ -160,6 +159,11 @@ jobs:
 
             sed -i "s@Qt6_ROOT=.*@Qt6_ROOT=\"$Qt6_ROOT\"@" appimagecraft.yml
             sed -i "s@QMAKE: .*@QMAKE: \"$QMAKE\"@" appimagecraft.yml
+
+            # src/CMakeLists.txt is the only place the version is set; carry
+            # it over so the AppImage is named after the same version.
+            part() { sed -n "s/^set(IMAGER_VERSION_$1 \([0-9]*\))/\1/p" src/CMakeLists.txt; }
+            sed -i "s@^  version: .*@  version: $(part MAJOR).$(part MINOR).$(part PATCH)@" appimagecraft.yml
 
             ${{ runner.temp }}/appimagecraft.AppImage
             imager_version=$(grep '  version:' appimagecraft.yml | cut -d ':' -f 2 | tr -d ' ')
